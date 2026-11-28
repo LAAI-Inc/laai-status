@@ -1,19 +1,5 @@
 [
   {
-    "timestamp": "2026-08-30T22:44:34Z",
-    "service": "Esteno Website",
-    "status": "operational",
-    "http_status": 200,
-    "response_time_ms": 675.85
-  },
-  {
-    "timestamp": "2026-08-30T22:53:45Z",
-    "service": "Esteno Website",
-    "status": "operational",
-    "http_status": 200,
-    "response_time_ms": 701.27
-  },
-  {
     "timestamp": "2026-08-30T23:12:35Z",
     "service": "Esteno Website",
     "status": "operational",
@@ -42362,5 +42348,12 @@
     "status": "operational",
     "http_status": 200,
     "response_time_ms": 558.4
+  },
+  {
+    "timestamp": "2026-11-28T22:53:51Z",
+    "service": "Esteno Website",
+    "status": "operational",
+    "http_status": 200,
+    "response_time_ms": 891.25
   }
 ]
