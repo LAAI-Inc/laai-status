@@ -1,12 +1,5 @@
 [
   {
-    "timestamp": "2026-09-01T20:53:35Z",
-    "service": "Esteno Website",
-    "status": "operational",
-    "http_status": 200,
-    "response_time_ms": 558.33
-  },
-  {
     "timestamp": "2026-09-01T21:13:49Z",
     "service": "Esteno Website",
     "status": "operational",
@@ -42796,5 +42789,12 @@
     "status": "operational",
     "http_status": 200,
     "response_time_ms": 607.01
+  },
+  {
+    "timestamp": "2026-11-30T20:53:41Z",
+    "service": "Esteno Website",
+    "status": "operational",
+    "http_status": 200,
+    "response_time_ms": 735.71
   }
 ]
