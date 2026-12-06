@@ -43111,5 +43111,12 @@
     "status": "operational",
     "http_status": 200,
     "response_time_ms": 542.03
+  },
+  {
+    "timestamp": "2026-12-06T08:25:51Z",
+    "service": "Esteno Website",
+    "status": "operational",
+    "http_status": 200,
+    "response_time_ms": 523.67
   }
 ]
