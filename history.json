@@ -43349,5 +43349,12 @@
     "status": "operational",
     "http_status": 200,
     "response_time_ms": 710.55
+  },
+  {
+    "timestamp": "2026-12-07T10:12:32Z",
+    "service": "Esteno Website",
+    "status": "operational",
+    "http_status": 200,
+    "response_time_ms": 553.81
   }
 ]
