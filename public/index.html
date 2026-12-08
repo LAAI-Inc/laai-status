@@ -4,76 +4,44 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LAAI Status</title>
+  <meta name="description" content="Live status and uptime of LAAI products and websites.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
-  <!-- ── Hero ─────────────────────────────────────────────────── -->
-  <header class="hero" role="banner">
-    <div class="container">
-      <p class="brand">LAAI</p>
-      <div id="hero-card" class="hero-card" aria-live="polite" aria-atomic="true">
-        <span id="hero-icon" class="hero-icon" aria-hidden="true"></span>
-        <span id="hero-label" class="hero-label">Checking…</span>
-      </div>
-      <p id="last-checked" class="hero-meta">Last checked: —</p>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="https://www.laai.ai" aria-label="LAAI home">
+        <img class="brand-logo" src="laai-logo.png" alt="LAAI" width="609" height="381">
+      </a>
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="brand-title">Status</span>
     </div>
   </header>
 
   <main class="container">
-
-    <!-- ── 90-day uptime ──────────────────────────────────────── -->
-    <section class="section" aria-labelledby="uptime-heading">
-      <div class="section-header">
-        <h2 id="uptime-heading" class="section-title">Uptime</h2>
-        <span id="uptime-90d" class="uptime-overall" aria-label="90-day uptime">—</span>
-      </div>
-
-      <div id="uptime-bars" class="uptime-rows">
-        <!-- Populated by app.js -->
+    <section class="card hero" aria-labelledby="hero-title">
+      <span id="hero-dot" class="dot hero-dot unknown" aria-hidden="true"></span>
+      <div>
+        <h1 id="hero-title" class="hero-title" aria-live="polite">Loading status…</h1>
+        <p id="hero-meta" class="hero-meta"></p>
       </div>
     </section>
 
-    <!-- ── Services ───────────────────────────────────────────── -->
-    <section class="section" aria-labelledby="services-heading">
-      <h2 id="services-heading" class="section-title">Services</h2>
-      <div id="services-list" class="services-list">
-        <!-- Populated by app.js -->
-      </div>
-    </section>
-
-    <!-- ── Recent checks ──────────────────────────────────────── -->
-    <section class="section" aria-labelledby="checks-heading">
-      <h2 id="checks-heading" class="section-title">Recent checks</h2>
-      <div class="table-wrap" role="region" aria-labelledby="checks-heading" tabindex="0">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Time (UTC)</th>
-              <th scope="col">Service</th>
-              <th scope="col">Status</th>
-              <th scope="col" class="num">HTTP</th>
-              <th scope="col" class="num">Response</th>
-            </tr>
-          </thead>
-          <tbody id="checks-body">
-            <tr><td colspan="5">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
+    <!-- Product groups, rendered by app.js from summary.json -->
+    <div id="groups"></div>
   </main>
 
-  <!-- ── Footer ────────────────────────────────────────────────── -->
-  <footer class="site-footer" role="contentinfo">
-    <div class="container">
-      <span>Updated by GitHub Actions every 10 minutes &middot; <a href="https://esteno.io" target="_blank" rel="noopener">esteno.io</a></span>
-      <span id="footer-ts" class="footer-ts"></span>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Checked every ~10 minutes</span>
+      <a href="https://www.laai.ai">laai.ai</a>
     </div>
   </footer>
 
-  <!-- Tooltip (shared, moved by JS) -->
   <div id="bar-tooltip" class="bar-tooltip" role="tooltip" aria-hidden="true"></div>
 
   <script src="app.js"></script>

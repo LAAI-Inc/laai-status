@@ -1,121 +1,104 @@
-/**
- * LAAI Status Page — renders status.json and history.json.
- * Plain vanilla JS, no framework, no build step.
- */
+/* LAAI status page: renders summary.json. Plain JS, no framework or build step. */
 (function () {
   'use strict';
 
-  // ── Constants ─────────────────────────────────────────────────
-  var DAYS_90      = 90;
-  var RECENT_ROWS  = 50;
-  var MS_DAY       = 86400000;
+  var STALE_MS = 3 * 60 * 60 * 1000;  // runs can gap ~2 h when GitHub drops schedules; older data is shown as delayed
+  var REFRESH_MS = 5 * 60 * 1000;
+  var TICK_MS = 60 * 1000;
+  var RECENT_VISIBLE = 5;
+
+  var STATUS_TEXT = {
+    operational: 'Operational', degraded: 'Degraded', down: 'Down',
+    none: 'No data', unknown: 'No recent data'
+  };
+  var OVERALL_TEXT = {
+    operational: 'All systems operational', degraded: 'Degraded performance', partial_outage: 'Partial outage'
+  };
+  var OVERALL_DOT = { operational: 'operational', degraded: 'degraded', partial_outage: 'down' };
+  var UPTIME_WINDOWS = [['24h', '24 hours'], ['7d', '7 days'], ['90d', '90 days']];
+  var ARROW_SVG = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4"/></svg>';
+
+  var state = { summary: null, stale: false, products: {}, rendered: false };
+  var lastPointer = 'mouse';
 
   // ── Helpers ───────────────────────────────────────────────────
   function el(id) { return document.getElementById(id); }
 
+  /** Escape text for HTML content and quoted attribute values. */
   function escapeHtml(s) {
     if (s == null) return '';
     var d = document.createElement('div');
     d.textContent = String(s);
-    return d.innerHTML;
+    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
-  /** YYYY-MM-DD in UTC for a given Date (or timestamp string). */
-  function toDateKey(ts) {
-    try {
-      var d = new Date(ts);
-      return d.toISOString().slice(0, 10);
-    } catch (_) { return null; }
+  /** Map any status to a known key, so unexpected data never reaches a class attribute. */
+  function statusKey(s) { return Object.prototype.hasOwnProperty.call(STATUS_TEXT, s) ? s : 'unknown'; }
+
+  function pill(status) {
+    var s = statusKey(status);
+    return '<span class="pill ' + s + '">' + STATUS_TEXT[s] + '</span>';
   }
 
-  /** Return the UTC date-key for `daysAgo` days before today. */
-  function dateKeyDaysAgo(daysAgo) {
-    var d = new Date(Date.now() - daysAgo * MS_DAY);
-    return d.toISOString().slice(0, 10);
+  function dot(status) { return '<span class="dot ' + statusKey(status) + '" aria-hidden="true"></span>'; }
+
+  function fmtPct(p) {
+    if (typeof p !== 'number') return '—';
+    return (p === 100 ? '100' : p.toFixed(2)) + '%';
   }
 
-  /** Format a date key as "Apr 3" etc. */
-  function fmtDateKey(key) {
-    try {
-      var d = new Date(key + 'T12:00:00Z');
-      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-    } catch (_) { return key; }
+  function fmtMs(ms) { return typeof ms === 'number' ? ms.toLocaleString('en-US') + ' ms' : null; }
+
+  function fmtDay(key) {
+    var d = new Date(key + 'T12:00:00Z');
+    return isNaN(d) ? key : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   }
 
-  /**
-   * Aggregate history records into a map keyed by YYYY-MM-DD.
-   * Each value: { checks: number, operational: number, worst: string }
-   * worst follows down > degraded > operational.
-   */
-  function aggregateByDay(history) {
-    var map = {};
-    var priority = { operational: 0, degraded: 1, down: 2 };
-
-    history.forEach(function (r) {
-      var key = toDateKey(r.timestamp);
-      if (!key) return;
-      if (!map[key]) map[key] = { checks: 0, operational: 0, worst: 'operational' };
-      var entry = map[key];
-      entry.checks += 1;
-      if (r.status === 'operational') entry.operational += 1;
-      if ((priority[r.status] || 0) > (priority[entry.worst] || 0)) {
-        entry.worst = r.status;
-      }
-    });
-
-    return map;
+  function fmtUtc(ts, withYear) {
+    var d = new Date(ts);
+    if (isNaN(d)) return '—';
+    var opts = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' };
+    if (withYear) opts.year = 'numeric';
+    return d.toLocaleString('en-US', opts);
   }
 
-  /**
-   * Build the ordered 90-day slot array (oldest first → today).
-   * Each slot: { key: 'YYYY-MM-DD', status: string, checks: number, pct: number|null }
-   */
-  function build90DaySlots(dayMap) {
-    var slots = [];
-    for (var i = DAYS_90 - 1; i >= 0; i--) {
-      var key = dateKeyDaysAgo(i);
-      var entry = dayMap[key];
-      var slot;
-      if (entry && entry.checks > 0) {
-        var pct = Math.round((entry.operational / entry.checks) * 1000) / 10;
-        slot = { key: key, status: entry.worst, checks: entry.checks, pct: pct };
-      } else {
-        slot = { key: key, status: 'empty', checks: 0, pct: null };
-      }
-      slots.push(slot);
-    }
-    return slots;
+  function fmtAgo(ms) {
+    var min = Math.floor(ms / 60000);
+    if (!(min >= 1)) return 'just now';
+    if (min < 60) return min + ' min ago';
+    var h = Math.floor(min / 60);
+    if (h < 48) return h + ' h' + (min % 60 ? ' ' + (min % 60) + ' min' : '') + ' ago';
+    return Math.floor(h / 24) + ' days ago';
   }
 
-  /**
-   * Compute uptime % over the last N days from raw history.
-   * Returns null when no records exist in that period.
-   */
-  function uptimePct(history, days) {
-    var since = Date.now() - days * MS_DAY;
-    var inWindow = history.filter(function (r) {
-      try { return new Date(r.timestamp).getTime() >= since; } catch (_) { return false; }
-    });
-    if (!inWindow.length) return null;
-    var ok = inWindow.filter(function (r) { return r.status === 'operational'; }).length;
-    return Math.round((ok / inWindow.length) * 1000) / 10;
+  function hostOf(url) {
+    try { return new URL(url).host.replace(/^www\./, ''); } catch (_) { return url; }
+  }
+
+  /** Product links come from data: only allow http(s). */
+  function safeUrl(url) { return /^https?:\/\//i.test(url || '') ? url : '#'; }
+
+  function ageMs(summary) { return Date.now() - Date.parse(summary.generated_at); }
+
+  /** Stale (or unparseable) data must never render a status colour. */
+  function isStale(summary) {
+    var age = ageMs(summary);
+    return isNaN(age) || age > STALE_MS;
   }
 
   // ── Tooltip ───────────────────────────────────────────────────
   var tooltip = el('bar-tooltip');
 
-  function showTooltip(slot, evt) {
-    if (!tooltip) return;
-    var label = fmtDateKey(slot.key);
+  function showTooltip(day, evt) {
+    if (!tooltip || !day) return;
     var detail;
-    if (slot.status === 'empty') {
+    if (!day.runs) {
       detail = 'No data';
     } else {
-      var pctStr = slot.pct != null ? slot.pct + '%' : '—';
-      var statusStr = slot.status.charAt(0).toUpperCase() + slot.status.slice(1);
-      detail = statusStr + ' &middot; ' + pctStr + ' uptime (' + slot.checks + ' checks)';
+      detail = STATUS_TEXT[statusKey(day.status)] + ' &middot; ' + fmtPct(day.uptime_pct) + ' uptime' +
+        '<span class="muted">' + escapeHtml(day.runs) + (day.runs === 1 ? ' check' : ' checks') + '</span>';
     }
-    tooltip.innerHTML = '<strong>' + escapeHtml(label) + '</strong><br>' + detail;
+    tooltip.innerHTML = '<strong>' + escapeHtml(fmtDay(day.date)) + '</strong><br>' + detail;
     positionTooltip(evt);
     tooltip.setAttribute('aria-hidden', 'false');
     tooltip.classList.add('visible');
@@ -130,253 +113,291 @@
   function positionTooltip(evt) {
     if (!tooltip) return;
     var x = evt.clientX + 12;
-    var y = evt.clientY - 36;
-    // Keep within viewport
+    var y = evt.clientY - 44;
     var tw = tooltip.offsetWidth || 160;
     if (x + tw > window.innerWidth - 8) x = evt.clientX - tw - 12;
+    if (x < 8) x = 8;
     if (y < 4) y = evt.clientY + 16;
     tooltip.style.left = x + 'px';
-    tooltip.style.top  = y + 'px';
+    tooltip.style.top = y + 'px';
+  }
+
+  /** Tooltip anchored above a bar, for keyboard focus and taps. */
+  function showTooltipForBar(bar) {
+    var rect = bar.getBoundingClientRect();
+    showTooltip(dayForBar(bar), { clientX: rect.left + rect.width / 2, clientY: rect.top });
+  }
+
+  function dayForBar(bar) {
+    var p = state.products[bar.parentNode.getAttribute('data-product')];
+    return p && p.days[+bar.getAttribute('data-idx')];
   }
 
   // ── Renderers ─────────────────────────────────────────────────
+  function renderHero() {
+    var s = state.summary;
+    var title = el('hero-title');
+    var meta = el('hero-meta');
+    var dotEl = el('hero-dot');
+    var abs = fmtUtc(s.generated_at, true) + ' UTC';
+    var age = ageMs(s);
 
-  /** Update the hero card with overall status. */
-  function renderHero(status, updated) {
-    var card  = el('hero-card');
-    var label = el('hero-label');
-    var meta  = el('last-checked');
-
-    var labels = {
-      operational: 'All Systems Operational',
-      degraded:    'Degraded Performance',
-      down:        'Service Disruption',
-    };
-
-    if (card) {
-      card.className = 'hero-card ' + (status || '');
-    }
-    if (label) {
-      label.textContent = labels[status] || 'Status Unknown';
-    }
-    if (meta && updated) {
-      try {
-        var d = new Date(updated);
-        meta.textContent = 'Last checked: ' + d.toLocaleString('en-US', {
-          month: 'short', day: 'numeric', year: 'numeric',
-          hour: '2-digit', minute: '2-digit', timeZone: 'UTC'
-        }) + ' UTC';
-      } catch (_) {
-        meta.textContent = 'Last checked: ' + updated;
-      }
-    }
-
-    // Footer timestamp mirrors hero meta
-    var fts = el('footer-ts');
-    if (fts && updated) {
-      try {
-        fts.textContent = new Date(updated).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
-      } catch (_) { fts.textContent = updated; }
+    if (state.stale) {
+      dotEl.className = 'dot hero-dot unknown';
+      title.textContent = 'Status data delayed';
+      meta.textContent = 'Last updated ' + abs + (isNaN(age) ? '' : ' (' + fmtAgo(age) + ')');
+      meta.removeAttribute('title');
+    } else {
+      dotEl.className = 'dot hero-dot ' + (OVERALL_DOT[s.overall] || 'unknown');
+      title.textContent = OVERALL_TEXT[s.overall] || 'Status unknown';
+      meta.textContent = 'Updated ' + fmtAgo(age);
+      meta.title = abs;
     }
   }
 
-  /** Render the 90-day uptime bar section for all services. */
-  function renderUptimeBars(history) {
-    var container = el('uptime-bars');
-    var pct90el   = el('uptime-90d');
-    if (!container) return;
+  function barsHtml(p) {
+    var last = p.days.length - 1;
+    var bars = p.days.map(function (d, i) {
+      var label = fmtDay(d.date) + ': ' + (d.runs
+        ? STATUS_TEXT[statusKey(d.status)].toLowerCase() + ', ' + fmtPct(d.uptime_pct) + ' uptime'
+        : 'no data');
+      // Roving tabindex: one tab stop per strip (today); arrow keys move between days.
+      return '<span class="bar ' + statusKey(d.status) + '" role="img" tabindex="' + (i === last ? '0' : '-1') +
+        '" data-idx="' + i + '" aria-label="' + escapeHtml(label) + '"></span>';
+    }).join('');
+    return '<span class="bars" data-product="' + escapeHtml(p.id) + '">' + bars + '</span>' +
+      '<span class="bars-legend" aria-hidden="true">' +
+        '<span class="span-90">90 days ago</span><span class="span-30">30 days ago</span><span>Today</span>' +
+      '</span>';
+  }
 
-    // Collect unique service names from history (preserve insertion order)
-    var services = [];
-    var seen = {};
-    history.forEach(function (r) {
-      if (r.service && !seen[r.service]) {
-        seen[r.service] = true;
-        services.push(r.service);
-      }
-    });
-    // Fallback: no history yet
-    if (!services.length) services = ['Esteno Website'];
+  function checksHtml(p) {
+    return '<ul class="check-list">' + p.checks.map(function (c) {
+      var meta = [c.http_status != null ? 'HTTP ' + c.http_status : 'No response', fmtMs(c.response_time_ms)]
+        .filter(Boolean).join(' · ');
+      return '<li class="check-row">' +
+        '<span>' + escapeHtml(c.label) + '</span>' +
+        '<span>' + pill(state.stale ? 'unknown' : c.status) + '</span>' +
+        '<span class="check-meta">' + escapeHtml(meta) + '</span>' +
+      '</li>';
+    }).join('') + '</ul>';
+  }
 
-    // Overall 90-day uptime across all records
-    var overall = uptimePct(history, DAYS_90);
-    if (pct90el) {
-      pct90el.textContent = overall != null ? overall + '%' : '—';
-    }
-
-    var html = '';
-
-    services.forEach(function (svcName) {
-      var svcHistory = history.filter(function (r) { return r.service === svcName; });
-      var dayMap = aggregateByDay(svcHistory);
-      var slots  = build90DaySlots(dayMap);
-      var pct    = uptimePct(svcHistory, DAYS_90);
-      var pctStr = pct != null ? pct + '%' : '—';
-
-      // Build bars HTML
-      var barsHtml = slots.map(function (slot, idx) {
-        var ariaLabel = fmtDateKey(slot.key) + ': ' +
-          (slot.status === 'empty' ? 'no data' : slot.status +
-            (slot.pct != null ? ', ' + slot.pct + '% uptime' : ''));
-        return (
-          '<span class="bar ' + slot.status + '"' +
-          ' role="img"' +
-          ' aria-label="' + escapeHtml(ariaLabel) + '"' +
-          ' tabindex="0"' +
-          ' data-idx="' + idx + '">' +
-          '</span>'
-        );
+  function recentHtml(p, showAll) {
+    if (!p.recent || !p.recent.length) return '<p class="muted">No checks recorded yet.</p>';
+    var head = '<th scope="col">Time (UTC)</th><th scope="col">Status</th>' + p.checks.map(function (c) {
+      return '<th scope="col">' + escapeHtml(c.label) + '</th>';
+    }).join('');
+    var rows = p.recent.map(function (r, i) {
+      var cells = p.checks.map(function (c) {
+        var x = r.checks && r.checks[c.id];
+        if (!x) return '<td class="muted">—</td>';
+        var s = statusKey(x.status);
+        var parts = [x.http_status != null ? x.http_status : 'No response', fmtMs(x.response_time_ms)];
+        if (s !== 'operational') parts.unshift(STATUS_TEXT[s]);
+        return '<td>' + dot(s) + escapeHtml(parts.filter(Boolean).join(' · ')) + '</td>';
       }).join('');
-
-      html += (
-        '<div class="uptime-row">' +
-          '<div class="uptime-row-header">' +
-            '<span class="uptime-row-name">' + escapeHtml(svcName) + '</span>' +
-            '<span class="uptime-row-pct">' + escapeHtml(pctStr) + ' uptime</span>' +
-          '</div>' +
-          '<div class="bar-track" data-service="' + escapeHtml(svcName) + '">' +
-            barsHtml +
-          '</div>' +
-          '<div class="bar-track-labels">' +
-            '<span>' + escapeHtml(fmtDateKey(slots[0].key)) + '</span>' +
-            '<span>Today</span>' +
-          '</div>' +
-        '</div>'
-      );
-    });
-
-    container.innerHTML = html;
-
-    // Wire tooltip events (one listener per bar-track via delegation)
-    var tracks = container.querySelectorAll('.bar-track');
-    tracks.forEach(function (track) {
-      var svcName = track.getAttribute('data-service');
-      var svcHistory = history.filter(function (r) { return r.service === svcName; });
-      var dayMap = aggregateByDay(svcHistory);
-      var slots  = build90DaySlots(dayMap);
-
-      track.addEventListener('mousemove', function (evt) {
-        var bar = evt.target.closest('.bar');
-        if (!bar) return;
-        var idx = parseInt(bar.getAttribute('data-idx'), 10);
-        if (!isNaN(idx)) { showTooltip(slots[idx], evt); positionTooltip(evt); }
-      });
-      track.addEventListener('mouseleave', hideTooltip);
-
-      // Keyboard: show tooltip on focus, hide on blur
-      track.addEventListener('focusin', function (evt) {
-        var bar = evt.target;
-        if (!bar.classList.contains('bar')) return;
-        var idx = parseInt(bar.getAttribute('data-idx'), 10);
-        if (!isNaN(idx)) {
-          var rect = bar.getBoundingClientRect();
-          showTooltip(slots[idx], { clientX: rect.left + rect.width / 2, clientY: rect.top });
-        }
-      });
-      track.addEventListener('focusout', hideTooltip);
-    });
-  }
-
-  /** Render the services cards. */
-  function renderServices(services) {
-    var list = el('services-list');
-    if (!list) return;
-    if (!services || !services.length) {
-      list.innerHTML = '<p style="color:var(--text-muted);font-size:.9rem">No services configured.</p>';
-      return;
-    }
-
-    list.innerHTML = services.map(function (s) {
-      var meta = [];
-      if (s.http_status != null) meta.push('HTTP ' + s.http_status);
-      if (s.response_time_ms != null) meta.push(s.response_time_ms + ' ms');
-
-      return (
-        '<div class="service-card">' +
-          '<div>' +
-            '<div class="service-name">' + escapeHtml(s.name) + '</div>' +
-            (s.url
-              ? '<div class="service-url"><a href="' + escapeHtml(s.url) + '" target="_blank" rel="noopener">' + escapeHtml(s.url) + '</a></div>'
-              : '') +
-          '</div>' +
-          '<div class="service-right">' +
-            (meta.length ? '<span class="service-meta">' + escapeHtml(meta.join(' · ')) + '</span>' : '') +
-            '<span class="status-pill ' + escapeHtml(s.status || '') + '">' +
-              escapeHtml(s.status || '—') +
-            '</span>' +
-          '</div>' +
-        '</div>'
-      );
+      var hidden = i >= RECENT_VISIBLE && !showAll ? ' hidden' : '';
+      return '<tr' + (i >= RECENT_VISIBLE ? ' class="extra"' : '') + hidden + '>' +
+        '<td class="time">' + escapeHtml(fmtUtc(r.ts)) + '</td>' +
+        '<td>' + dot(r.status) + '<span class="status-text">' + STATUS_TEXT[statusKey(r.status)] + '</span></td>' + cells +
+      '</tr>';
     }).join('');
+    var more = p.recent.length > RECENT_VISIBLE
+      ? '<button type="button" class="show-more" aria-expanded="' + !!showAll + '">' + (showAll ? 'Show less' : 'Show more') + '</button>'
+      : '';
+    return '<div class="table-wrap"><table class="recent-table"><thead><tr>' + head + '</tr></thead>' +
+      '<tbody>' + rows + '</tbody></table></div>' + more;
   }
 
-  /** Render the recent-checks table (most recent first). */
-  function renderChecks(history) {
-    var tbody = el('checks-body');
-    if (!tbody) return;
-    if (!history || !history.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="td-muted">No data yet.</td></tr>';
-      return;
-    }
+  function productHtml(p, open, showAll) {
+    var status = state.stale ? 'unknown' : p.status;
+    var uptime90 = p.uptime ? p.uptime['90d'] : null;
+    // Explicit name, so screen readers don't read all 90 bar labels as the summary's name.
+    var label = p.name + ', ' + STATUS_TEXT[statusKey(status)] + ', ' + fmtPct(uptime90) + ' uptime over 90 days';
+    var stats = UPTIME_WINDOWS.map(function (w) {
+      return '<div><span class="stat-value">' + fmtPct(p.uptime && p.uptime[w[0]]) + '</span>' +
+        '<span class="stat-label">' + w[1] + '</span></div>';
+    }).join('');
 
-    var recent = history.slice(-RECENT_ROWS).reverse();
+    return '<details class="product card" data-product="' + escapeHtml(p.id) + '"' + (open ? ' open' : '') + '>' +
+      '<summary aria-label="' + escapeHtml(label) + '">' +
+        '<span class="summary-head">' +
+          '<span class="chevron" aria-hidden="true"></span>' +
+          '<span class="product-name">' + escapeHtml(p.name) + '</span>' +
+          pill(status) +
+          '<span class="product-uptime">' + fmtPct(uptime90) + '<span class="muted"> uptime</span></span>' +
+        '</span>' +
+        barsHtml(p) +
+      '</summary>' +
+      '<div class="product-body"><div class="product-body-inner">' +
+        '<div class="detail-grid">' +
+          '<div><h3 class="sub-title">Checks</h3>' + checksHtml(p) + '</div>' +
+          '<div><h3 class="sub-title">Uptime</h3><div class="stats">' + stats + '</div>' +
+            '<a class="product-link" href="' + escapeHtml(safeUrl(p.link)) + '" target="_blank" rel="noopener noreferrer">' +
+              escapeHtml(hostOf(p.link)) + ARROW_SVG + '</a>' +
+          '</div>' +
+        '</div>' +
+        '<div><h3 class="sub-title">Recent checks</h3>' + recentHtml(p, showAll) + '</div>' +
+      '</div></div>' +
+    '</details>';
+  }
 
-    tbody.innerHTML = recent.map(function (r) {
-      var time = '—';
-      try {
-        time = new Date(r.timestamp).toISOString().replace('T', ' ').slice(0, 19);
-      } catch (_) {
-        time = r.timestamp || '—';
+  /** Remember which rows are open / expanded so a background refresh doesn't reset them. */
+  function captureUi(container) {
+    if (!state.rendered) return null;
+    var ui = { open: {}, more: {} };
+    Array.prototype.forEach.call(container.querySelectorAll('details.product'), function (d) {
+      var id = d.getAttribute('data-product');
+      var btn = d.querySelector('.show-more');
+      ui.open[id] = d.open;
+      ui.more[id] = !!btn && btn.getAttribute('aria-expanded') === 'true';
+    });
+    return ui;
+  }
+
+  function render() {
+    var s = state.summary;
+    var container = el('groups');
+    var ui = captureUi(container);
+    state.stale = isStale(s);
+    state.products = {};
+    renderHero();
+    hideTooltip();
+
+    container.innerHTML = (s.groups || []).map(function (g) {
+      var headingId = 'group-' + escapeHtml(g.id);
+      var rows = (g.products || []).map(function (p) {
+        state.products[p.id] = p;
+        // First render: problems start expanded. Later renders keep what the visitor chose.
+        var open = ui && Object.prototype.hasOwnProperty.call(ui.open, p.id)
+          ? ui.open[p.id]
+          : !state.stale && p.status !== 'operational';
+        return productHtml(p, open, ui && ui.more[p.id]);
+      }).join('');
+      return '<section class="group" aria-labelledby="' + headingId + '">' +
+        '<h2 class="group-title" id="' + headingId + '">' + escapeHtml(g.name) + '</h2>' +
+        '<div class="product-list">' + rows + '</div>' +
+      '</section>';
+    }).join('');
+    state.rendered = true;
+  }
+
+  function renderError() {
+    el('hero-dot').className = 'dot hero-dot unknown';
+    el('hero-title').textContent = 'Unable to load status';
+    el('hero-meta').textContent = '';
+    el('groups').innerHTML = '';
+  }
+
+  // ── Interaction (delegated, so it survives re-renders) ───────
+  function toggleMore(btn) {
+    var expand = btn.getAttribute('aria-expanded') !== 'true';
+    var rows = btn.parentNode.querySelectorAll('tr.extra');
+    Array.prototype.forEach.call(rows, function (r) { r.hidden = !expand; });
+    btn.setAttribute('aria-expanded', String(expand));
+    btn.textContent = expand ? 'Show less' : 'Show more';
+  }
+
+  /** Arrow/Home/End move focus between the strip's visible bars (30 on narrow screens). */
+  function moveBarFocus(bar, key) {
+    var bars = Array.prototype.filter.call(bar.parentNode.children, function (b) { return b.getClientRects().length > 0; });
+    var i = bars.indexOf(bar);
+    var next = { ArrowLeft: bars[i - 1], ArrowRight: bars[i + 1], Home: bars[0], End: bars[bars.length - 1] }[key];
+    if (!next) return;
+    bar.tabIndex = -1;
+    next.tabIndex = 0;
+    next.focus();
+  }
+
+  function wireEvents() {
+    var groups = el('groups');
+
+    groups.addEventListener('mousemove', function (evt) {
+      var bar = evt.target.closest('.bar');
+      if (bar) showTooltip(dayForBar(bar), evt);
+    });
+    groups.addEventListener('mouseout', function (evt) {
+      if (evt.target.closest('.bar') && !(evt.relatedTarget && evt.relatedTarget.closest && evt.relatedTarget.closest('.bar'))) hideTooltip();
+    });
+
+    groups.addEventListener('focusin', function (evt) {
+      if (evt.target.classList.contains('bar')) showTooltipForBar(evt.target);
+    });
+    groups.addEventListener('focusout', function (evt) {
+      var bar = evt.target;
+      if (!bar.classList.contains('bar')) return;
+      hideTooltip();
+      // Leaving the strip: reset its single tab stop to today.
+      if (!evt.relatedTarget || evt.relatedTarget.parentNode !== bar.parentNode) {
+        bar.tabIndex = -1;
+        bar.parentNode.lastElementChild.tabIndex = 0;
       }
-
-      var rowClass = r.status === 'down' ? 'row-down'
-        : r.status === 'degraded'        ? 'row-degraded'
-        : r.status === 'operational'     ? 'row-operational'
-        : '';
-
-      return (
-        '<tr class="' + rowClass + '">' +
-          '<td class="td-muted">' + escapeHtml(time) + '</td>' +
-          '<td>' + escapeHtml(r.service || '—') + '</td>' +
-          '<td class="td-status">' + escapeHtml(r.status || '—') + '</td>' +
-          '<td class="num td-muted">' + (r.http_status != null ? escapeHtml(String(r.http_status)) : '—') + '</td>' +
-          '<td class="num td-muted">' + (r.response_time_ms != null ? escapeHtml(String(r.response_time_ms)) + ' ms' : '—') + '</td>' +
-        '</tr>'
-      );
-    }).join('');
-  }
-
-  // ── Fetch & render ────────────────────────────────────────────
-  function load(url) {
-    return fetch(url).then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
     });
+
+    groups.addEventListener('keydown', function (evt) {
+      var bar = evt.target;
+      if (!bar.classList.contains('bar')) return;
+      if (evt.key === 'ArrowLeft' || evt.key === 'ArrowRight' || evt.key === 'Home' || evt.key === 'End') {
+        evt.preventDefault();
+        moveBarFocus(bar, evt.key);
+      } else if (evt.key === 'Enter' || evt.key === ' ') {
+        evt.preventDefault();  // a focused bar sits inside <summary>; don't toggle the row
+      } else if (evt.key === 'Escape') {
+        hideTooltip();
+      }
+    });
+    groups.addEventListener('keyup', function (evt) {
+      if (evt.target.classList.contains('bar') && evt.key === ' ') evt.preventDefault();
+    });
+
+    groups.addEventListener('pointerdown', function (evt) { lastPointer = evt.pointerType || 'mouse'; });
+    groups.addEventListener('click', function (evt) {
+      var more = evt.target.closest('.show-more');
+      if (more) { toggleMore(more); return; }
+      var bar = evt.target.closest('.bar');
+      // On touch, tapping a bar shows its tooltip instead of toggling the row.
+      if (bar && lastPointer !== 'mouse') {
+        evt.preventDefault();
+        showTooltipForBar(bar);
+      }
+    });
+
+    document.addEventListener('pointerdown', function (evt) {
+      if (!evt.target.closest || !evt.target.closest('.bar')) hideTooltip();
+    });
+    window.addEventListener('scroll', hideTooltip, { passive: true });
   }
 
-  function run() {
-    Promise.all([load('status.json'), load('history.json')])
-      .then(function (results) {
-        var status  = results[0];
-        var history = Array.isArray(results[1]) ? results[1] : [];
-
-        renderHero(status.overall, status.updated);
-        renderUptimeBars(history);
-        renderServices(status.services || []);
-        renderChecks(history);
+  // ── Fetch & refresh ───────────────────────────────────────────
+  function load() {
+    return fetch('summary.json', { cache: 'no-store' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (summary) {
+        if (!summary || !Array.isArray(summary.groups)) throw new Error('Malformed summary.json');
+        if (state.summary && state.summary.generated_at === summary.generated_at) return;
+        state.summary = summary;
+        render();
       })
       .catch(function (err) {
-        var card = el('hero-card');
-        if (card) {
-          card.className = 'hero-card down';
-          var lbl = el('hero-label');
-          if (lbl) lbl.textContent = 'Unable to load status';
-        }
-        var tbody = el('checks-body');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="td-muted">Failed to load data.</td></tr>';
         console.error('[status page]', err);
+        // Keep the last good data on a failed refresh; the staleness check still guards it.
+        if (!state.summary) renderError();
       });
   }
 
-  run();
+  wireEvents();
+  load();
+  setInterval(load, REFRESH_MS);
+  setInterval(function () {
+    if (!state.summary) return;
+    if (isStale(state.summary) !== state.stale) render();
+    else renderHero();
+  }, TICK_MS);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) load();
+  });
 })();

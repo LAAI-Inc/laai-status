@@ -1,20 +1,22 @@
 # Monitor and Deploy
 #
 # monitor job:
-#   - checks out main (source + scripts)
-#   - checks out the `data` branch into ./data-branch (status.json, history.json)
+#   - checks out main (source, scripts, services.json)
+#   - checks out the `data` branch into ./data-branch (status.json, summary.json, history.json)
 #   - runs check.py, pointing it at ./data-branch/ via env vars
-#   - force-pushes the two updated JSON files back to origin/data
+#   - force-pushes the updated JSON files back to origin/data
 #
 # deploy job:
-#   - checks out main (source)
-#   - checks out `data` branch into ./data-branch
-#   - copies JSON files into public/, uploads public/ as the Pages artifact
-#   - deploys to GitHub Pages
+#   - copies status.json and summary.json from the data branch into public/
+#   - uploads public/ as the Pages artifact and deploys to GitHub Pages
 #
-# The `data` branch is force-pushed on every run; its git history is disposable.
-# status.json and history.json never touch main, so PRs against main cannot
-# conflict on those files.
+# verify-live job:
+#   - fails the run when the live page serves data older than 3 hours, so a stuck
+#     or silently stale deploy produces a failure notification
+#
+# Each job has its own concurrency (or none), so a deploy stuck on environment
+# protection rules cannot block later monitor runs. The `data` branch is
+# force-pushed on every run; its git history is disposable.
 
 name: Monitor and Deploy
 
@@ -28,13 +30,14 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   monitor:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Serialise monitor runs so they never race on the data-branch force-push.
+    concurrency:
+      group: status-monitor
+      cancel-in-progress: false
     outputs:
       overall: ${{ steps.check.outputs.overall }}
     steps:
@@ -58,6 +61,7 @@ jobs:
         env:
           STATUS_JSON_PATH: data-branch/status.json
           HISTORY_JSON_PATH: data-branch/history.json
+          SUMMARY_JSON_PATH: data-branch/summary.json
         run: python scripts/check.py
 
       - name: Push updated data to data branch
@@ -65,7 +69,8 @@ jobs:
           cd data-branch
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add status.json history.json
+          git add status.json history.json summary.json
+          if [ -f history.corrupt.json ]; then git add history.corrupt.json; fi
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
@@ -76,6 +81,11 @@ jobs:
   deploy:
     needs: monitor
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A newer run supersedes a deploy that is still in progress instead of queueing behind it.
+    concurrency:
+      group: status-deploy
+      cancel-in-progress: true
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -93,7 +103,7 @@ jobs:
       - name: Assemble site
         run: |
           cp data-branch/status.json  public/status.json
-          cp data-branch/history.json public/history.json
+          cp data-branch/summary.json public/summary.json
 
       - name: Setup Pages
         uses: actions/configure-pages@v4
@@ -106,3 +116,25 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deploy
         uses: actions/deploy-pages@v4
+
+  # Independent of deploy on purpose: it must run (and fail loudly) even when deploy hangs.
+  verify-live:
+    needs: monitor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check live page freshness
+        env:
+          LIVE_STATUS_URL: https://status.laai.ai/status.json
+          MAX_AGE_MINUTES: '180'
+        run: python scripts/verify_live.py
