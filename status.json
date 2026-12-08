@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-08T16:27:04Z",
+  "updated": "2026-12-08T16:36:38Z",
   "overall": "operational",
   "services": [
     {
@@ -7,7 +7,7 @@
       "url": "https://esteno.io",
       "status": "operational",
       "http_status": 200,
-      "response_time_ms": 655.24
+      "response_time_ms": 738.98
     }
   ]
 }
