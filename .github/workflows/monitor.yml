@@ -1,20 +1,22 @@
 # Monitor and Deploy
 #
 # monitor job:
-#   - checks out main (source + scripts)
-#   - checks out the `data` branch into ./data-branch (status.json, history.json)
+#   - checks out main (source, scripts, services.json)
+#   - checks out the `data` branch into ./data-branch (status.json, summary.json, history.json)
 #   - runs check.py, pointing it at ./data-branch/ via env vars
-#   - force-pushes the two updated JSON files back to origin/data
+#   - force-pushes the updated JSON files back to origin/data
 #
 # deploy job:
-#   - checks out main (source)
-#   - checks out `data` branch into ./data-branch
-#   - copies JSON files into public/, uploads public/ as the Pages artifact
-#   - deploys to GitHub Pages
+#   - copies status.json and summary.json from the data branch into public/
+#   - uploads public/ as the Pages artifact and deploys to GitHub Pages
 #
-# The `data` branch is force-pushed on every run; its git history is disposable.
-# status.json and history.json never touch main, so PRs against main cannot
-# conflict on those files.
+# verify-live job:
+#   - fails the run when the data branch's status.json, as served by
+#     raw.githubusercontent.com (where the page reads its data), is older than 3 hours
+#
+# Each job has its own concurrency (or none), so a deploy stuck on environment
+# protection rules cannot block later monitor runs. The `data` branch is
+# force-pushed on every run; its git history is disposable.
 
 name: Monitor and Deploy
 
@@ -23,18 +25,20 @@ on:
   schedule:
     - cron: '*/10 * * * *'  # every 10 minutes
 
+# Least privilege: each job below grants only what it needs.
 permissions:
-  contents: write   # push to data branch
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
+  contents: read
 
 jobs:
   monitor:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # push to the data branch
+    # Serialise monitor runs so they never race on the data-branch force-push.
+    concurrency:
+      group: status-monitor
+      cancel-in-progress: false
     outputs:
       overall: ${{ steps.check.outputs.overall }}
     steps:
@@ -58,6 +62,7 @@ jobs:
         env:
           STATUS_JSON_PATH: data-branch/status.json
           HISTORY_JSON_PATH: data-branch/history.json
+          SUMMARY_JSON_PATH: data-branch/summary.json
         run: python scripts/check.py
 
       - name: Push updated data to data branch
@@ -65,7 +70,10 @@ jobs:
           cd data-branch
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add status.json history.json
+          # Add only files that exist: a run skipped by the network guard may not have written them yet.
+          for f in status.json history.json summary.json history.corrupt.json; do
+            if [ -f "$f" ]; then git add "$f"; fi
+          done
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
@@ -76,6 +84,15 @@ jobs:
   deploy:
     needs: monitor
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    # A newer run supersedes a deploy that is still in progress instead of queueing behind it.
+    concurrency:
+      group: status-deploy
+      cancel-in-progress: true
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -93,7 +110,7 @@ jobs:
       - name: Assemble site
         run: |
           cp data-branch/status.json  public/status.json
-          cp data-branch/history.json public/history.json
+          cp data-branch/summary.json public/summary.json
 
       - name: Setup Pages
         uses: actions/configure-pages@v4
@@ -106,3 +123,25 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deploy
         uses: actions/deploy-pages@v4
+
+  # Independent of deploy on purpose: it must run (and fail loudly) even when deploy hangs.
+  verify-live:
+    needs: monitor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check live data freshness
+        env:
+          LIVE_STATUS_URL: https://raw.githubusercontent.com/LAAI-Inc/laai-status/data/status.json
+          MAX_AGE_MINUTES: '180'
+        run: python scripts/verify_live.py

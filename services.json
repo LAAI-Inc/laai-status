@@ -1,0 +1,24 @@
+{
+  "products": [
+    {"id": "esteno", "name": "Esteno", "group": "applications", "link": "https://esteno.io",
+     "checks": [
+       {"id": "esteno-web", "label": "Web app", "url": "https://esteno.io/"},
+       {"id": "esteno-api", "label": "API", "url": "https://api.esteno.io/health", "expect_json": {"status": "ok"}}
+     ]},
+    {"id": "rekki", "name": "Rekki", "group": "applications", "link": "https://rekkisys.com",
+     "checks": [
+       {"id": "rekki-web", "label": "Web app", "url": "https://rekkisys.com/"},
+       {"id": "rekki-api", "label": "API", "url": "https://rekkisys.com/api/health", "expect_json": {"status": "ok"}}
+     ]},
+    {"id": "ogniz", "name": "Ogniz", "group": "applications", "link": "https://ogniz.com",
+     "checks": [
+       {"id": "ogniz-app", "label": "App & API", "url": "https://ogniz.com/health/ready", "expect_json": {"ready": true}}
+     ]},
+    {"id": "laai", "name": "LAAI", "group": "websites", "link": "https://www.laai.ai",
+     "checks": [{"id": "laai-web", "label": "Website", "url": "https://www.laai.ai/"}]},
+    {"id": "plexys", "name": "Plexys", "group": "websites", "link": "https://plexys.ai",
+     "checks": [{"id": "plexys-web", "label": "Website", "url": "https://plexys.ai/"}]},
+    {"id": "onmem", "name": "OnMem", "group": "websites", "link": "https://onmem.laai.ai",
+     "checks": [{"id": "onmem-web", "label": "Website", "url": "https://onmem.laai.ai/"}]}
+  ]
+}
