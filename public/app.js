@@ -6,11 +6,14 @@
   var DATA_URL = 'https://raw.githubusercontent.com/LAAI-Inc/laai-status/data/summary.json';
   var FALLBACK_URL = 'summary.json';
   var FETCH_TIMEOUT_MS = 8000;  // a hung request falls through to the fallback instead of blocking the page
+  // ?local skips the data branch so a local preview renders public/summary.json (e.g. fixture data).
+  var LOCAL_ONLY = new URLSearchParams(location.search).has('local');
 
   var STALE_MS = 3 * 60 * 60 * 1000;  // runs can gap ~2 h when GitHub drops schedules; older data is shown as delayed
   var REFRESH_MS = 5 * 60 * 1000;
   var TICK_MS = 60 * 1000;
   var RECENT_VISIBLE = 5;
+  var NARROW_DAYS = 30;  // bars shown at ≤640px; styles.css hides the rest
 
   var STATUS_TEXT = {
     operational: 'Operational', degraded: 'Degraded', down: 'Down',
@@ -101,7 +104,7 @@
       detail = 'No data';
     } else {
       detail = STATUS_TEXT[statusKey(day.status)] + ' &middot; ' + fmtPct(day.uptime_pct) + ' uptime' +
-        '<span class="muted">' + escapeHtml(day.runs) + (day.runs === 1 ? ' check' : ' checks') + '</span>';
+        '<span class="muted">Checked ' + escapeHtml(day.runs) + (day.runs === 1 ? ' time' : ' times') + '</span>';
     }
     tooltip.innerHTML = '<strong>' + escapeHtml(fmtDay(day.date)) + '</strong><br>' + detail;
     positionTooltip(evt);
@@ -170,9 +173,14 @@
       return '<span class="bar ' + statusKey(d.status) + '" role="img" tabindex="' + (i === last ? '0' : '-1') +
         '" data-idx="' + i + '" aria-label="' + escapeHtml(label) + '"></span>';
     }).join('');
+    // Captions name the first visible bar's date: all days, or the last NARROW_DAYS on narrow screens.
+    var first = p.days[0];
+    var firstNarrow = p.days[Math.max(0, p.days.length - NARROW_DAYS)];
     return '<span class="bars" data-product="' + escapeHtml(p.id) + '">' + bars + '</span>' +
       '<span class="bars-legend" aria-hidden="true">' +
-        '<span class="span-90">90 days ago</span><span class="span-30">30 days ago</span><span>Today</span>' +
+        '<span class="span-90">' + escapeHtml(first ? fmtDay(first.date) : '') + '</span>' +
+        '<span class="span-30">' + escapeHtml(firstNarrow ? fmtDay(firstNarrow.date) : '') + '</span>' +
+        '<span>Today</span>' +
       '</span>';
   }
 
@@ -399,12 +407,17 @@
       });
   }
 
+  /** The data branch first, then the deployed copy; with ?local, only the same-origin file. */
+  function fetchLatest() {
+    if (LOCAL_ONLY) return fetchSummary(FALLBACK_URL);
+    return fetchSummary(DATA_URL).catch(function (err) {
+      console.warn('[status page] data branch unavailable, using deployed copy.', err);
+      return fetchSummary(FALLBACK_URL);
+    });
+  }
+
   function load() {
-    return fetchSummary(DATA_URL)
-      .catch(function (err) {
-        console.warn('[status page] data branch unavailable, using deployed copy.', err);
-        return fetchSummary(FALLBACK_URL);
-      })
+    return fetchLatest()
       .then(function (summary) {
         // Never swap in older data, e.g. a fallback copy after the data branch already answered.
         if (state.summary && Date.parse(summary.generated_at) <= Date.parse(state.summary.generated_at)) return;

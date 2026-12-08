@@ -44,7 +44,7 @@ The `data` branch is force-pushed on every run; its git history is disposable. G
 ## Status rules
 
 - **Check result**: HTTP 2xx/3xx in under 5 s is `operational`; 2xx/3xx in 5 s or more is `degraded`; anything else (4xx/5xx, timeout after 15 s, DNS/TLS/connection error) is `down`. If the check has `expect_json`, a body that isn't JSON or doesn't match is also `down`.
-- **Retry**: a `down` result is retried once after 3 s and the retry's result is recorded.
+- **Retry**: a `down` result is retried once after 3 s and the retry's result is recorded, unless the first attempt got an HTTP response and the retry got none; then the first is kept.
 - **Runner network guard**: if every check fails with no HTTP response at all, the run is treated as a problem with the GitHub runner, not with our services. The checker prints a warning and writes nothing.
 - **Product status** = worst of its checks. **Overall** = `partial_outage` if any product is down, else `degraded` if any is degraded, else `operational`.
 - **Uptime** = runs where the product was not down ÷ runs with data in the window, rounded down to 2 decimals. Days without data show as grey bars and don't count.
@@ -83,7 +83,7 @@ python3 scripts/check.py
 STATUS_JSON_PATH=/tmp/s/status.json SUMMARY_JSON_PATH=/tmp/s/summary.json HISTORY_JSON_PATH=/tmp/s/history.json \
   python3 scripts/check.py
 
-# Serve the page at http://localhost:3000
+# Serve the page at http://localhost:3000 (live data), or http://localhost:3000/?local (your public/summary.json)
 npm run dev
 
 # Check the freshness of the data visitors load (exit 1 if older than MAX_AGE_MINUTES, default 180)
@@ -91,7 +91,7 @@ python3 scripts/verify_live.py
 LIVE_STATUS_URL=https://status.laai.ai/status.json python3 scripts/verify_live.py   # the deployed fallback copy
 ```
 
-`npm run dev` shows live production data: like the deployed page, it loads `summary.json` from the `data` branch first. Your local `public/summary.json` is used only when that request fails, for example offline or with `DATA_URL` at the top of `public/app.js` temporarily pointed at an unreachable host.
+`npm run dev` shows live production data: like the deployed page, it loads `summary.json` from the `data` branch first, and your local `public/summary.json` only if that request fails. To preview your own `public/summary.json` (from a local `check.py` run, or fixture data), open the page with `?local`, which skips the `data` branch.
 
 To run the checker against real history, download it from the `data` branch first:
 

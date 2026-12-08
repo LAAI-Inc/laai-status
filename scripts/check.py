@@ -84,7 +84,8 @@ def check_url(url: str, expect_json: dict | None = None) -> tuple[str, int | Non
 
 
 def run_checks(checks: list) -> list:
-    """Probe all checks concurrently; each down result is retried once after RETRY_DELAY_SEC and the retry is kept."""
+    """Probe all checks concurrently; each down result is retried once after RETRY_DELAY_SEC and the retry is kept,
+    unless only the first attempt got an HTTP response."""
     probe = lambda c: check_url(c["url"], c.get("expect_json"))
     with ThreadPoolExecutor(max_workers=len(checks)) as pool:
         results = list(pool.map(probe, checks))
@@ -92,7 +93,9 @@ def run_checks(checks: list) -> list:
         if retry:
             time.sleep(RETRY_DELAY_SEC)
             for i, r in zip(retry, pool.map(probe, [checks[i] for i in retry])):
-                results[i] = r
+                # Keeping the HTTP code means the network guard fires only when no attempt got a response.
+                if r[1] is not None or results[i][1] is None:
+                    results[i] = r
     return results
 
 
