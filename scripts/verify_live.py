@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail (exit 1) when the live status page serves data older than MAX_AGE_MINUTES, so a stale page triggers GitHub's failure email. Stdlib only."""
+"""Fail (exit 1) when the status data visitors load is older than MAX_AGE_MINUTES, so stale data fails the workflow run. Stdlib only."""
 
 import json
 import os
@@ -8,7 +8,8 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-LIVE_STATUS_URL = os.environ.get("LIVE_STATUS_URL", "https://status.laai.ai/status.json")
+# The page reads the data branch via raw.githubusercontent.com, so that is the copy checked by default.
+LIVE_STATUS_URL = os.environ.get("LIVE_STATUS_URL", "https://raw.githubusercontent.com/LAAI-Inc/laai-status/data/status.json")
 MAX_AGE_MINUTES = float(os.environ.get("MAX_AGE_MINUTES", "180"))
 TIMEOUT_SEC = 20
 
@@ -38,8 +39,8 @@ def main() -> int:
 
     age_min = (datetime.now(timezone.utc) - generated).total_seconds() / 60
     if age_min > MAX_AGE_MINUTES:
-        return fail(f"Live status page is stale: served timestamp {served} is {age_min:.0f} min old "
-                    f"(limit {MAX_AGE_MINUTES:.0f} min). Check the deploy job and GitHub Pages.")
+        return fail(f"Live status data is stale: served timestamp {served} is {age_min:.0f} min old "
+                    f"(limit {MAX_AGE_MINUTES:.0f} min). Check the monitor job's logs and the data branch.")
     print(f"Live status.json is fresh: {served} ({age_min:.0f} min old, limit {MAX_AGE_MINUTES:.0f} min)")
     return 0
 

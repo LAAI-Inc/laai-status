@@ -2,6 +2,11 @@
 (function () {
   'use strict';
 
+  // Read the data branch directly (GitHub Pages can serve deploys hours late); fall back to the deployed copy.
+  var DATA_URL = 'https://raw.githubusercontent.com/LAAI-Inc/laai-status/data/summary.json';
+  var FALLBACK_URL = 'summary.json';
+  var FETCH_TIMEOUT_MS = 8000;  // a hung request falls through to the fallback instead of blocking the page
+
   var STALE_MS = 3 * 60 * 60 * 1000;  // runs can gap ~2 h when GitHub drops schedules; older data is shown as delayed
   var REFRESH_MS = 5 * 60 * 1000;
   var TICK_MS = 60 * 1000;
@@ -370,15 +375,39 @@
   }
 
   // ── Fetch & refresh ───────────────────────────────────────────
-  function load() {
-    return fetch('summary.json', { cache: 'no-store' })
+  /** Fetch and validate one summary.json; rejects on network error, timeout, non-2xx or malformed data. */
+  function fetchSummary(url) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl && setTimeout(function () { ctrl.abort(); }, FETCH_TIMEOUT_MS);
+    return fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
       })
       .then(function (summary) {
-        if (!summary || !Array.isArray(summary.groups)) throw new Error('Malformed summary.json');
-        if (state.summary && state.summary.generated_at === summary.generated_at) return;
+        if (!summary || !Array.isArray(summary.groups) || isNaN(Date.parse(summary.generated_at))) {
+          throw new Error('malformed summary.json');
+        }
+        return summary;
+      })
+      .then(function (summary) {
+        clearTimeout(timer);
+        return summary;
+      }, function (err) {
+        clearTimeout(timer);
+        throw new Error(url + ': ' + (err && err.message || err));
+      });
+  }
+
+  function load() {
+    return fetchSummary(DATA_URL)
+      .catch(function (err) {
+        console.warn('[status page] data branch unavailable, using deployed copy.', err);
+        return fetchSummary(FALLBACK_URL);
+      })
+      .then(function (summary) {
+        // Never swap in older data, e.g. a fallback copy after the data branch already answered.
+        if (state.summary && Date.parse(summary.generated_at) <= Date.parse(state.summary.generated_at)) return;
         state.summary = summary;
         render();
       })
