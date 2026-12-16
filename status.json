@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T19:06:43Z",
+  "generated_at": "2026-12-16T19:15:20Z",
   "overall": "operational",
   "checks": [
     {
@@ -8,7 +8,7 @@
       "label": "Web app",
       "status": "operational",
       "http_status": 200,
-      "response_time_ms": 497
+      "response_time_ms": 573
     },
     {
       "id": "esteno-api",
@@ -16,7 +16,7 @@
       "label": "API",
       "status": "operational",
       "http_status": 200,
-      "response_time_ms": 380
+      "response_time_ms": 370
     },
     {
       "id": "rekki-web",
@@ -32,7 +32,7 @@
       "label": "API",
       "status": "operational",
       "http_status": 200,
-      "response_time_ms": 414
+      "response_time_ms": 434
     },
     {
       "id": "ogniz-app",
@@ -48,7 +48,7 @@
       "label": "Website",
       "status": "operational",
       "http_status": 200,
-      "response_time_ms": 298
+      "response_time_ms": 286
     },
     {
       "id": "plexys-web",
@@ -56,7 +56,7 @@
       "label": "Website",
       "status": "operational",
       "http_status": 200,
-      "response_time_ms": 350
+      "response_time_ms": 367
     },
     {
       "id": "onmem-web",
@@ -64,7 +64,7 @@
       "label": "Website",
       "status": "operational",
       "http_status": 200,
-      "response_time_ms": 259
+      "response_time_ms": 316
     }
   ]
 }
