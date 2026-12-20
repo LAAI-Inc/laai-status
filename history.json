@@ -1,5 +1,4 @@
 [
-{"ts":"2026-09-21T09:23:34Z","check":"esteno-web","status":"operational","http_status":200,"response_time_ms":741.82},
 {"ts":"2026-09-21T09:43:43Z","check":"esteno-web","status":"operational","http_status":200,"response_time_ms":630.21},
 {"ts":"2026-09-21T09:55:04Z","check":"esteno-web","status":"operational","http_status":200,"response_time_ms":572.69},
 {"ts":"2026-09-21T10:17:09Z","check":"esteno-web","status":"operational","http_status":200,"response_time_ms":490.04},
@@ -15779,5 +15778,13 @@
 {"ts":"2026-12-20T09:16:59Z","check":"ogniz-app","status":"operational","http_status":200,"response_time_ms":743},
 {"ts":"2026-12-20T09:16:59Z","check":"laai-web","status":"operational","http_status":200,"response_time_ms":136},
 {"ts":"2026-12-20T09:16:59Z","check":"plexys-web","status":"operational","http_status":200,"response_time_ms":194},
-{"ts":"2026-12-20T09:16:59Z","check":"onmem-web","status":"operational","http_status":200,"response_time_ms":159}
+{"ts":"2026-12-20T09:16:59Z","check":"onmem-web","status":"operational","http_status":200,"response_time_ms":159},
+{"ts":"2026-12-20T09:25:48Z","check":"esteno-web","status":"operational","http_status":200,"response_time_ms":603},
+{"ts":"2026-12-20T09:25:48Z","check":"esteno-api","status":"operational","http_status":200,"response_time_ms":503},
+{"ts":"2026-12-20T09:25:48Z","check":"rekki-web","status":"operational","http_status":200,"response_time_ms":668},
+{"ts":"2026-12-20T09:25:48Z","check":"rekki-api","status":"operational","http_status":200,"response_time_ms":532},
+{"ts":"2026-12-20T09:25:48Z","check":"ogniz-app","status":"operational","http_status":200,"response_time_ms":669},
+{"ts":"2026-12-20T09:25:48Z","check":"laai-web","status":"operational","http_status":200,"response_time_ms":255},
+{"ts":"2026-12-20T09:25:48Z","check":"plexys-web","status":"operational","http_status":200,"response_time_ms":291},
+{"ts":"2026-12-20T09:25:48Z","check":"onmem-web","status":"operational","http_status":200,"response_time_ms":244}
 ]
