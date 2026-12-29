@@ -1,6 +1,4 @@
 [
-{"ts":"2026-09-30T19:44:50Z","check":"esteno-web","status":"operational","http_status":200,"response_time_ms":704.25},
-{"ts":"2026-09-30T19:53:49Z","check":"esteno-web","status":"operational","http_status":200,"response_time_ms":457.96},
 {"ts":"2026-09-30T20:18:24Z","check":"esteno-web","status":"operational","http_status":200,"response_time_ms":568.72},
 {"ts":"2026-09-30T20:33:11Z","check":"esteno-web","status":"operational","http_status":200,"response_time_ms":571.0},
 {"ts":"2026-09-30T20:46:48Z","check":"esteno-web","status":"operational","http_status":200,"response_time_ms":597.01},
@@ -24613,5 +24611,13 @@
 {"ts":"2026-12-29T19:43:45Z","check":"ogniz-app","status":"operational","http_status":200,"response_time_ms":543},
 {"ts":"2026-12-29T19:43:45Z","check":"laai-web","status":"operational","http_status":200,"response_time_ms":335},
 {"ts":"2026-12-29T19:43:45Z","check":"plexys-web","status":"operational","http_status":200,"response_time_ms":368},
-{"ts":"2026-12-29T19:43:45Z","check":"onmem-web","status":"operational","http_status":200,"response_time_ms":199}
+{"ts":"2026-12-29T19:43:45Z","check":"onmem-web","status":"operational","http_status":200,"response_time_ms":199},
+{"ts":"2026-12-29T19:53:52Z","check":"esteno-web","status":"operational","http_status":200,"response_time_ms":489},
+{"ts":"2026-12-29T19:53:52Z","check":"esteno-api","status":"operational","http_status":200,"response_time_ms":421},
+{"ts":"2026-12-29T19:53:52Z","check":"rekki-web","status":"operational","http_status":200,"response_time_ms":486},
+{"ts":"2026-12-29T19:53:52Z","check":"rekki-api","status":"operational","http_status":200,"response_time_ms":626},
+{"ts":"2026-12-29T19:53:52Z","check":"ogniz-app","status":"operational","http_status":200,"response_time_ms":732},
+{"ts":"2026-12-29T19:53:52Z","check":"laai-web","status":"operational","http_status":200,"response_time_ms":367},
+{"ts":"2026-12-29T19:53:52Z","check":"plexys-web","status":"operational","http_status":200,"response_time_ms":398},
+{"ts":"2026-12-29T19:53:52Z","check":"onmem-web","status":"operational","http_status":200,"response_time_ms":276}
 ]
